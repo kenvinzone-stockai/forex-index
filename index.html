@@ -604,77 +604,86 @@ setInterval(()=>{
   chgEl.className='chart-change '+(delta>=0?'up-badge':'dn-badge');
 },2500);
 
-// ── LIVE API: Frankfurter.app (ECB rates — cập nhật hàng ngày) ──
+// ── LIVE API: Multi-source fallback chain ──
 async function fetchForexRates(){
+  let rates=null;
+  const CACHE_KEY='kv_fx_rates_v2';
+
+  // Nguồn 1: ExchangeRate-API (CORS tốt, free, no key)
   try{
-    // Lấy rate hôm nay và 3 ngày trước (để tính % thay đổi, tránh lỗi cuối tuần)
-    const today=new Date();
-    const prev=new Date(today);prev.setDate(prev.getDate()-3);
-    const prevStr=prev.toISOString().slice(0,10);
+    const res=await fetch('https://api.exchangerate-api.com/v4/latest/USD');
+    if(res.ok){const d=await res.json();if(d.rates&&d.rates.EUR){rates=d.rates;console.log('[FOREX] Source: exchangerate-api.com');}}
+  }catch(e1){console.warn('[FOREX] Source1 failed:',e1.message);}
 
-    const [todayRes,prevRes]=await Promise.all([
-      fetch('https://api.frankfurter.app/latest?from=USD&to=EUR,GBP,JPY,AUD,CHF,CAD,NZD'),
-      fetch(`https://api.frankfurter.app/${prevStr}?from=USD&to=EUR,GBP,JPY,AUD,CHF,CAD,NZD`)
-    ]);
-    if(!todayRes.ok)throw new Error('Frankfurter HTTP '+todayRes.status);
-    const tData=await todayRes.json();
-    const pData=await prevRes.json();
-    const t=tData.rates, p=pData.rates;
-
-    // Tính % thay đổi so với 3 ngày trước
-    function pct(cur,prv){return prv?parseFloat(((cur-prv)/Math.abs(prv)*100).toFixed(2)):0;}
-    // Tạo 7-point trend từ trước đến nay
-    function makeTrend(curVal,prvVal,steps=7){
-      return Array.from({length:steps},(_,i)=>{
-        const base=prvVal+(curVal-prvVal)*(i/(steps-1));
-        const noise=(Math.random()-.5)*Math.abs(curVal-prvVal)*0.3;
-        return i===steps-1?curVal:base+noise;
-      });
-    }
-
-    // Tính các cặp từ USD base: t.EUR = số EUR mỗi USD
-    const eurUsd=1/t.EUR, gbpUsd=1/t.GBP, usdJpy=t.JPY;
-    const audUsd=1/t.AUD, usdChf=t.CHF, eurGbp=t.GBP/t.EUR;
-    const nzdUsd=1/t.NZD, usdCad=t.CAD;
-    const pEurUsd=1/p.EUR, pGbpUsd=1/p.GBP, pUsdJpy=p.JPY;
-    const pAudUsd=1/p.AUD, pUsdChf=p.CHF, pEurGbp=p.GBP/p.EUR;
-    const pNzdUsd=1/p.NZD, pUsdCad=p.CAD;
-
-    PAIRS=[
-      {flag:'🇪🇺🇺🇸',pair:'EUR/USD',base:'Euro / US Dollar',   val:parseFloat(eurUsd.toFixed(4)), chg:pct(eurUsd,pEurUsd), trend:makeTrend(eurUsd,pEurUsd)},
-      {flag:'🇬🇧🇺🇸',pair:'GBP/USD',base:'British Pound / USD', val:parseFloat(gbpUsd.toFixed(4)), chg:pct(gbpUsd,pGbpUsd), trend:makeTrend(gbpUsd,pGbpUsd)},
-      {flag:'🇺🇸🇯🇵',pair:'USD/JPY',base:'US Dollar / Yen',     val:parseFloat(usdJpy.toFixed(2)),  chg:pct(usdJpy,pUsdJpy), trend:makeTrend(usdJpy,pUsdJpy)},
-      {flag:'🇦🇺🇺🇸',pair:'AUD/USD',base:'Australian / USD',    val:parseFloat(audUsd.toFixed(4)), chg:pct(audUsd,pAudUsd), trend:makeTrend(audUsd,pAudUsd)},
-      {flag:'🇺🇸🇨🇭',pair:'USD/CHF',base:'US Dollar / Franc',   val:parseFloat(usdChf.toFixed(4)), chg:pct(usdChf,pUsdChf), trend:makeTrend(usdChf,pUsdChf)},
-      {flag:'🇪🇺🇬🇧',pair:'EUR/GBP',base:'Euro / British Pound', val:parseFloat(eurGbp.toFixed(4)), chg:pct(eurGbp,pEurGbp), trend:makeTrend(eurGbp,pEurGbp)},
-      {flag:'🇳🇿🇺🇸',pair:'NZD/USD',base:'New Zealand / USD',   val:parseFloat(nzdUsd.toFixed(4)), chg:pct(nzdUsd,pNzdUsd), trend:makeTrend(nzdUsd,pNzdUsd)},
-      {flag:'🇺🇸🇨🇦',pair:'USD/CAD',base:'US Dollar / Loonie',  val:parseFloat(usdCad.toFixed(4)), chg:pct(usdCad,pUsdCad), trend:makeTrend(usdCad,pUsdCad)},
-    ];
-
-    // Cập nhật state toàn cục
-    eurBaseRate=PAIRS[0].val;
-    usdJpyRate=PAIRS[2].val;
-
-    // Cập nhật EUR/USD price display
-    document.getElementById('eur-price').textContent=eurBaseRate.toFixed(4);
-
-    // Reseed chart với giá thực
-    seedForexChart(eurBaseRate);
-
-    // Rebuild UI
-    buildTicker();
-    buildRates();
-    calcPip();
-
-    console.log('[FOREX-INDEX] ✓ Live rates (ECB) — EUR/USD: '+eurBaseRate.toFixed(4)+' | USD/JPY: '+usdJpyRate.toFixed(2));
-  }catch(e){
-    console.warn('[FOREX-INDEX] API không khả dụng, dùng fallback: '+e.message);
+  // Nguồn 2: open.er-api.com (fallback)
+  if(!rates){
+    try{
+      const res=await fetch('https://open.er-api.com/v6/latest/USD');
+      if(res.ok){const d=await res.json();if(d.rates&&d.rates.EUR){rates=d.rates;console.log('[FOREX] Source: open.er-api.com');}}
+    }catch(e2){console.warn('[FOREX] Source2 failed:',e2.message);}
   }
+
+  // Nguồn 3: Frankfurter.app (fallback cuối)
+  if(!rates){
+    try{
+      const res=await fetch('https://api.frankfurter.app/latest?from=USD');
+      if(res.ok){const d=await res.json();if(d.rates&&d.rates.EUR){rates=d.rates;console.log('[FOREX] Source: frankfurter.app');}}
+    }catch(e3){console.warn('[FOREX] Source3 failed:',e3.message);}
+  }
+
+  if(!rates){console.warn('[FOREX] Tất cả API thất bại — giữ fallback data');return;}
+
+  // Dùng localStorage lưu rates để tính % thay đổi lần sau
+  let prevRates=null;
+  try{
+    const stored=localStorage.getItem(CACHE_KEY);
+    if(stored){const p=JSON.parse(stored);if(Date.now()-p.ts>600000)prevRates=p.rates;}
+  }catch(e){}
+  try{localStorage.setItem(CACHE_KEY,JSON.stringify({rates,ts:Date.now()}));}catch(e){}
+
+  function pct(cur,prv){return prv?parseFloat(((cur-prv)/Math.abs(prv)*100).toFixed(2)):0;}
+  function makeTrend(cur,prv,steps=7){
+    const start=prv||cur;
+    return Array.from({length:steps},(_,i)=>{
+      const base=start+(cur-start)*(i/(steps-1));
+      return i===steps-1?cur:base+(Math.random()-.5)*Math.abs(cur-start)*0.4;
+    });
+  }
+  function safe(v){return isFinite(v)&&v>0?v:null;}
+
+  const eurUsd=safe(1/rates.EUR), gbpUsd=safe(1/rates.GBP), usdJpy=safe(rates.JPY);
+  const audUsd=safe(1/rates.AUD), usdChf=safe(rates.CHF),   eurGbp=safe(rates.GBP/rates.EUR);
+  const nzdUsd=safe(1/rates.NZD), usdCad=safe(rates.CAD);
+  if(!eurUsd||!usdJpy){console.warn('[FOREX] Dữ liệu không đủ');return;}
+
+  const pr=prevRates;
+  const pEUR=pr?safe(1/pr.EUR):null, pGBP=pr?safe(1/pr.GBP):null, pJPY=pr?safe(pr.JPY):null;
+  const pAUD=pr?safe(1/pr.AUD):null, pCHF=pr?safe(pr.CHF):null,   pGBPEUR=pr?safe(pr.GBP/pr.EUR):null;
+  const pNZD=pr?safe(1/pr.NZD):null, pCAD=pr?safe(pr.CAD):null;
+
+  PAIRS=[
+    {flag:'🇪🇺🇺🇸',pair:'EUR/USD',base:'Euro / US Dollar',   val:parseFloat(eurUsd.toFixed(4)), chg:pct(eurUsd,pEUR),    trend:makeTrend(eurUsd,pEUR)},
+    {flag:'🇬🇧🇺🇸',pair:'GBP/USD',base:'British Pound / USD', val:parseFloat(gbpUsd.toFixed(4)), chg:pct(gbpUsd,pGBP),    trend:makeTrend(gbpUsd,pGBP)},
+    {flag:'🇺🇸🇯🇵',pair:'USD/JPY',base:'US Dollar / Yen',     val:parseFloat(usdJpy.toFixed(2)),  chg:pct(usdJpy,pJPY),    trend:makeTrend(usdJpy,pJPY)},
+    {flag:'🇦🇺🇺🇸',pair:'AUD/USD',base:'Australian / USD',    val:parseFloat(audUsd.toFixed(4)), chg:pct(audUsd,pAUD),    trend:makeTrend(audUsd,pAUD)},
+    {flag:'🇺🇸🇨🇭',pair:'USD/CHF',base:'US Dollar / Franc',   val:parseFloat(usdChf.toFixed(4)), chg:pct(usdChf,pCHF),    trend:makeTrend(usdChf,pCHF)},
+    {flag:'🇪🇺🇬🇧',pair:'EUR/GBP',base:'Euro / British Pound', val:parseFloat(eurGbp.toFixed(4)), chg:pct(eurGbp,pGBPEUR), trend:makeTrend(eurGbp,pGBPEUR)},
+    {flag:'🇳🇿🇺🇸',pair:'NZD/USD',base:'New Zealand / USD',   val:parseFloat(nzdUsd.toFixed(4)), chg:pct(nzdUsd,pNZD),    trend:makeTrend(nzdUsd,pNZD)},
+    {flag:'🇺🇸🇨🇦',pair:'USD/CAD',base:'US Dollar / Loonie',  val:parseFloat(usdCad.toFixed(4)), chg:pct(usdCad,pCAD),    trend:makeTrend(usdCad,pCAD)},
+  ];
+
+  eurBaseRate=PAIRS[0].val;
+  usdJpyRate=PAIRS[2].val;
+  document.getElementById('eur-price').textContent=eurBaseRate.toFixed(4);
+  seedForexChart(eurBaseRate);
+  buildTicker();
+  buildRates();
+  calcPip();
+  console.log('[FOREX-INDEX] ✓ EUR/USD:'+eurBaseRate.toFixed(4)+' | USD/JPY:'+usdJpyRate.toFixed(2));
 }
 
-// Gọi ngay khi load; ECB cập nhật 1 lần/ngày nên refresh mỗi 4 giờ là đủ
 fetchForexRates();
-setInterval(fetchForexRates,4*60*60*1000);
+setInterval(fetchForexRates,60*60*1000); // refresh mỗi 1 giờ
 
 // ── Pip Calculator (dùng usdJpyRate thực từ API) ──
 function calcPip(){
