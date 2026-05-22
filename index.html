@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#020005">
+<meta name="description" content="Forex Index — Tỷ giá & biến động thị trường ngoại hối toàn cầu EUR/USD, GBP/JPY real-time. Phân tích phiên Tokyo · London · New York. KenvinZone 0x07.">
+<title>Forex Index — KenvinZone 0x07</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Major+Mono+Display&family=JetBrains+Mono:wght@300;400;500;700&family=Syne:wght@500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<style>
+:root {
+  --bg:      #020005;
+  --bg2:     #000f0c;
+  --accent:  #00c8aa;
+  --accent2: #00e8c8;
+  --accent3: #007a68;
+  --cyan:    #00f0ff;
+  --magenta: #ff007f;
+  --dim:     #3a6a62;
+  --text:    #d8f4f0;
+  --grid:    rgba(0,200,170,.06);
+  --glow:    0 0 20px rgba(0,200,170,.5);
+  --glow2:   0 0 40px rgba(0,200,170,.25);
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-behavior: smooth; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'JetBrains Mono', monospace;
+  overflow-x: hidden;
+  cursor: none;
+}
+#cur-o, #cur-i {
+  position:fixed; pointer-events:none; z-index:9999; mix-blend-mode:screen;
+  transition:transform .15s cubic-bezier(.16,1,.3,1);
+}
+#cur-o { width:32px; height:32px; border:1px solid var(--accent); border-radius:50%;
+  transform:translate(-50%,-50%); box-shadow:var(--glow); }
+#cur-i { width:4px; height:4px; background:var(--magenta); border-radius:50%;
+  transform:translate(-50%,-50%); box-shadow:0 0 8px var(--magenta); }
+.cursor-hover #cur-o { transform:translate(-50%,-50%) scale(1.6); border-color:var(--magenta); box-shadow:0 0 24px var(--magenta); }
+@media (hover:none) and (pointer:coarse) { body{cursor:auto} #cur-o,#cur-i{display:none} }
+
+.grid-bg {
+  position:fixed; inset:0; z-index:0; pointer-events:none;
+  background-image:linear-gradient(var(--grid) 1px, transparent 1px),
+                   linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size:60px 60px;
+  mask-image:radial-gradient(ellipse at center, transparent 20%, black 80%);
+  -webkit-mask-image:radial-gradient(ellipse at center, transparent 20%, black 80%);
+}
+.scan { position:fixed; inset:0; z-index:0; pointer-events:none;
+  background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,.1) 2px,rgba(0,0,0,.1) 4px); }
+.vignette { position:fixed; inset:0; z-index:0; pointer-events:none;
+  background:radial-gradient(ellipse at center, transparent 40%, rgba(0,0,0,.75) 100%); }
+
+/* NAV */
+nav {
+  position:fixed; top:0; left:0; right:0; z-index:50;
+  display:flex; align-items:center; justify-content:space-between;
+  padding:.9rem 2rem;
+  background:rgba(2,0,5,.85);
+  border-bottom:1px solid rgba(0,200,170,.15);
+  backdrop-filter:blur(20px);
+}
+.nav-brand { display:flex; align-items:center; gap:.75rem; text-decoration:none; }
+.nav-brand-tag { font-size:.55rem; color:var(--accent); letter-spacing:.35em; opacity:.8; }
+.nav-brand-name { font-family:'Syne',sans-serif; font-weight:800; font-size:1.1rem;
+  background:linear-gradient(120deg,var(--accent),#fff 50%,var(--magenta));
+  -webkit-background-clip:text; background-clip:text; color:transparent; letter-spacing:-.03em; }
+.nav-right { display:flex; align-items:center; gap:1rem; }
+.nav-back { font-size:.65rem; color:var(--dim); border:1px solid rgba(0,200,170,.2);
+  padding:.35rem .8rem; text-decoration:none; letter-spacing:.12em; transition:all .2s;
+  display:flex; align-items:center; gap:.4rem; }
+.nav-back:hover { color:var(--accent); border-color:var(--accent); box-shadow:var(--glow); }
+.nav-status { display:flex; align-items:center; gap:.4rem; font-size:.6rem; color:var(--dim); }
+.dot-live { width:6px; height:6px; background:var(--accent); border-radius:50%;
+  box-shadow:var(--glow); animation:pulse-dot 1.8s infinite; }
+@keyframes pulse-dot { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.4;transform:scale(.7)} }
+
+/* TICKER */
+.ticker-wrap { background:rgba(0,200,170,.05); border-top:1px solid rgba(0,200,170,.1);
+  border-bottom:1px solid rgba(0,200,170,.1); overflow:hidden; padding:.4rem 0; position:relative; z-index:10; }
+.ticker-wrap::before,.ticker-wrap::after { content:''; position:absolute; top:0; bottom:0; width:60px; z-index:2; }
+.ticker-wrap::before { left:0; background:linear-gradient(90deg,var(--bg),transparent); }
+.ticker-wrap::after  { right:0; background:linear-gradient(-90deg,var(--bg),transparent); }
+.ticker-track { display:flex; gap:0; animation:ticker-scroll 45s linear infinite; width:max-content; }
+@keyframes ticker-scroll { from{transform:translateX(0)} to{transform:translateX(-50%)} }
+.ticker-item { padding:0 1.5rem; font-size:.7rem; white-space:nowrap; display:flex; align-items:center; gap:.5rem; }
+.ticker-sym { color:var(--accent2); font-weight:700; }
+.ticker-up { color:#00ffaa; } .ticker-dn { color:#ff5577; }
+.ticker-sep { color:rgba(0,200,170,.25); }
+
+/* HERO */
+.hero { min-height:100vh; display:flex; flex-direction:column; justify-content:center;
+  align-items:center; text-align:center; padding:7rem 2rem 4rem; position:relative; z-index:5; }
+.hero-badge { font-size:.6rem; letter-spacing:.35em; color:var(--accent); border:1px solid rgba(0,200,170,.3);
+  padding:.3rem 1rem; display:inline-block; margin-bottom:1.5rem; position:relative; }
+.hero-badge::before,.hero-badge::after { content:''; position:absolute; width:6px; height:6px; }
+.hero-badge::before { top:-1px; left:-1px; border-top:1px solid var(--accent); border-left:1px solid var(--accent); }
+.hero-badge::after  { bottom:-1px; right:-1px; border-bottom:1px solid var(--accent); border-right:1px solid var(--accent); }
+.hero-title { font-family:'Syne',sans-serif; font-weight:800;
+  font-size:clamp(2.8rem,7vw,6rem); line-height:.95; letter-spacing:-.04em;
+  background:linear-gradient(135deg,var(--accent) 0%,#fff 45%,var(--cyan) 100%);
+  -webkit-background-clip:text; background-clip:text; color:transparent; margin-bottom:1rem; }
+.hero-sub { font-family:'Major Mono Display',monospace; font-size:clamp(.65rem,.9vw,.85rem);
+  color:var(--accent); letter-spacing:.35em; margin-bottom:1.5rem; opacity:.8; }
+.hero-desc { font-size:.85rem; color:var(--dim); line-height:1.7; max-width:560px; margin:0 auto 2.5rem; }
+
+.kpi-row { display:flex; gap:1px; margin-bottom:3rem; flex-wrap:wrap; justify-content:center; }
+.kpi { background:rgba(0,200,170,.05); border:1px solid rgba(0,200,170,.15);
+  padding:1rem 1.5rem; min-width:140px; text-align:center; position:relative; }
+.kpi::after { content:''; position:absolute; bottom:0; left:0; right:0; height:2px;
+  background:linear-gradient(90deg,transparent,var(--accent),transparent); }
+.kpi-val { font-family:'Syne',sans-serif; font-weight:800; font-size:1.6rem;
+  color:var(--accent); text-shadow:var(--glow); margin-bottom:.2rem; }
+.kpi-lbl { font-size:.55rem; letter-spacing:.2em; color:var(--dim); text-transform:uppercase; }
+
+.cta-row { display:flex; gap:1rem; justify-content:center; flex-wrap:wrap; }
+.btn-primary { font-family:'JetBrains Mono',monospace; font-size:.75rem; letter-spacing:.15em;
+  background:var(--accent); color:#000; border:none; padding:.85rem 2rem; cursor:none;
+  transition:all .25s; display:flex; align-items:center; gap:.5rem; text-decoration:none; font-weight:700; }
+.btn-primary:hover { background:var(--accent2); box-shadow:var(--glow2); transform:translateY(-2px); }
+.btn-ghost { font-family:'JetBrains Mono',monospace; font-size:.75rem; letter-spacing:.15em;
+  background:transparent; color:var(--accent); border:1px solid var(--accent); padding:.85rem 2rem;
+  cursor:none; transition:all .25s; display:flex; align-items:center; gap:.5rem; text-decoration:none; }
+.btn-ghost:hover { background:rgba(0,200,170,.1); box-shadow:var(--glow); transform:translateY(-2px); }
+
+/* SESSION CLOCKS */
+.sessions-section { position:relative; z-index:5; padding:4rem 2rem; max-width:1100px; margin:0 auto; }
+.section-label { font-size:.6rem; letter-spacing:.35em; color:var(--accent); margin-bottom:.5rem; }
+.section-title { font-family:'Syne',sans-serif; font-weight:800; font-size:clamp(1.6rem,3vw,2.2rem);
+  letter-spacing:-.03em; margin-bottom:2rem; }
+.section-title span { color:var(--accent); }
+.sessions-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:1px;
+  background:rgba(0,200,170,.08); border:1px solid rgba(0,200,170,.12); margin-bottom:3rem; }
+.session-card { background:var(--bg); padding:2rem 1.5rem; text-align:center; position:relative; overflow:hidden; transition:background .3s; }
+.session-card:hover { background:rgba(0,200,170,.04); }
+.session-card::before { content:''; position:absolute; top:0; left:0; right:0; height:2px;
+  background:linear-gradient(90deg,transparent,var(--session-color,var(--accent)),transparent); }
+.session-name { font-family:'Syne',sans-serif; font-weight:800; font-size:1.1rem;
+  color:var(--session-color,var(--accent)); margin-bottom:.5rem; letter-spacing:-.01em; }
+.session-time-utc { font-size:.6rem; color:var(--dim); letter-spacing:.15em; margin-bottom:1.2rem; }
+.session-clock { font-family:'Major Mono Display',monospace; font-size:1.6rem;
+  color:var(--session-color,var(--accent)); text-shadow:var(--glow); letter-spacing:.05em; margin-bottom:.75rem; }
+.session-status { display:inline-flex; align-items:center; gap:.4rem; font-size:.6rem;
+  padding:.25rem .7rem; border:1px solid; letter-spacing:.15em; }
+.session-open  { color:#00ffaa; border-color:rgba(0,255,170,.3); background:rgba(0,255,170,.08); }
+.session-close { color:var(--dim); border-color:rgba(107,168,150,.2); background:rgba(0,0,0,.2); }
+.session-pairs { font-size:.62rem; color:var(--dim); margin-top:.75rem; line-height:1.6; }
+
+/* CHART */
+.chart-section { position:relative; z-index:5; padding:0 2rem 4rem; max-width:1100px; margin:0 auto; }
+.chart-card { background:rgba(0,200,170,.04); border:1px solid rgba(0,200,170,.15); padding:1.5rem; position:relative; }
+.chart-card::before { content:''; position:absolute; top:0; left:0; right:0; height:1px;
+  background:linear-gradient(90deg,transparent,var(--accent),transparent); }
+.chart-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:1rem; flex-wrap:wrap; gap:.5rem; }
+.chart-pair { font-family:'Syne',sans-serif; font-weight:700; font-size:1.1rem; color:var(--accent); }
+.chart-price { font-family:'Syne',sans-serif; font-weight:800; font-size:1.8rem; }
+.chart-change { font-size:.75rem; padding:.2rem .6rem; }
+.up-badge  { background:rgba(0,255,170,.12); color:#00ffaa; border:1px solid rgba(0,255,170,.3); }
+.dn-badge  { background:rgba(255,85,119,.12); color:#ff5577; border:1px solid rgba(255,85,119,.3); }
+.chart-tabs { display:flex; gap:.25rem; }
+.chart-tab { font-size:.6rem; padding:.25rem .6rem; background:transparent; border:1px solid rgba(0,200,170,.2);
+  color:var(--dim); cursor:none; transition:all .2s; letter-spacing:.08em; }
+.chart-tab.active,.chart-tab:hover { background:var(--accent); color:#000; border-color:var(--accent); }
+
+/* FX RATES TABLE */
+.rates-section { position:relative; z-index:5; padding:0 2rem 4rem; max-width:1100px; margin:0 auto; }
+.rates-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:1px;
+  background:rgba(0,200,170,.07); border:1px solid rgba(0,200,170,.12); }
+.rate-row { background:var(--bg); display:flex; align-items:center; padding:1rem 1.25rem;
+  gap:1rem; transition:background .2s; cursor:none; }
+.rate-row:hover { background:rgba(0,200,170,.05); }
+.rate-flag { font-size:1.4rem; width:36px; text-align:center; flex-shrink:0; }
+.rate-pair { font-family:'Syne',sans-serif; font-weight:700; font-size:.9rem; flex:1; color:var(--text); }
+.rate-base { font-size:.6rem; color:var(--dim); display:block; margin-top:.1rem; }
+.rate-val { font-family:'Syne',sans-serif; font-weight:800; font-size:1rem; color:var(--accent); min-width:70px; text-align:right; }
+.rate-chg { font-size:.7rem; min-width:68px; text-align:right; padding:.2rem .5rem; }
+.rate-spark { width:60px; height:26px; flex-shrink:0; }
+
+/* PIP CALCULATOR */
+.pip-section { position:relative; z-index:5; padding:0 2rem 4rem; max-width:1100px; margin:0 auto; }
+.pip-card { background:rgba(0,200,170,.04); border:1px solid rgba(0,200,170,.15); padding:2rem; }
+.pip-card::before { content:''; position:absolute; width:0; }
+.pip-grid { display:grid; grid-template-columns:1fr 1fr 1fr; gap:1rem; margin-bottom:1.5rem; }
+.pip-field label { display:block; font-size:.58rem; letter-spacing:.2em; color:var(--dim);
+  text-transform:uppercase; margin-bottom:.4rem; }
+.pip-field select,.pip-field input {
+  width:100%; background:rgba(0,0,0,.4); border:1px solid rgba(0,200,170,.2);
+  color:var(--text); font-family:'JetBrains Mono',monospace; font-size:.8rem;
+  padding:.55rem .75rem; outline:none; cursor:none; transition:border-color .2s; -webkit-appearance:none; }
+.pip-field select:focus,.pip-field input:focus { border-color:var(--accent); box-shadow:0 0 12px rgba(0,200,170,.2); }
+.pip-result { background:rgba(0,200,170,.06); border:1px solid rgba(0,200,170,.2); padding:1.25rem;
+  display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem; }
+.pip-out-label { font-size:.6rem; letter-spacing:.2em; color:var(--dim); text-transform:uppercase; margin-bottom:.3rem; }
+.pip-out-val { font-family:'Syne',sans-serif; font-weight:800; font-size:1.4rem;
+  color:var(--accent); text-shadow:var(--glow); }
+
+/* FEATURES */
+.features-section { position:relative; z-index:5; padding:0 2rem 5rem; max-width:1100px; margin:0 auto; }
+.features-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:1px;
+  background:rgba(0,200,170,.07); border:1px solid rgba(0,200,170,.12); }
+.feat { padding:2rem; background:var(--bg); transition:background .25s; position:relative; overflow:hidden; }
+.feat:hover { background:rgba(0,200,170,.04); }
+.feat::before { content:''; position:absolute; bottom:0; left:0; right:0; height:1px;
+  background:linear-gradient(90deg,transparent,rgba(0,200,170,.3),transparent); opacity:0; transition:opacity .3s; }
+.feat:hover::before { opacity:1; }
+.feat-icon { font-size:1.8rem; margin-bottom:1rem; }
+.feat-title { font-family:'Syne',sans-serif; font-weight:700; font-size:.95rem; color:var(--accent);
+  margin-bottom:.5rem; letter-spacing:-.01em; }
+.feat-desc { font-size:.72rem; color:var(--dim); line-height:1.65; }
+
+/* CTA BANNER */
+.cta-banner { position:relative; z-index:5; max-width:1100px; margin:0 auto 5rem; padding:3rem 2rem;
+  background:rgba(0,200,170,.05); border:1px solid rgba(0,200,170,.2); text-align:center; }
+.cta-banner::before,.cta-banner::after { content:''; position:absolute; width:40px; height:40px; }
+.cta-banner::before { top:-1px; left:-1px; border-top:2px solid var(--accent); border-left:2px solid var(--accent); }
+.cta-banner::after { bottom:-1px; right:-1px; border-bottom:2px solid var(--accent); border-right:2px solid var(--accent); }
+.cta-banner h2 { font-family:'Syne',sans-serif; font-weight:800; font-size:clamp(1.4rem,3vw,2rem);
+  letter-spacing:-.03em; margin-bottom:.75rem; }
+.cta-banner p { font-size:.8rem; color:var(--dim); margin-bottom:2rem; }
+
+/* FOOTER */
+footer { position:relative; z-index:5; border-top:1px solid rgba(0,200,170,.1); padding:2rem; text-align:center; }
+.footer-ecosystem { display:flex; justify-content:center; gap:1.5rem; flex-wrap:wrap; margin-bottom:1.5rem; }
+.eco-link { font-size:.62rem; letter-spacing:.15em; color:var(--dim); text-decoration:none;
+  transition:color .2s; display:flex; align-items:center; gap:.3rem; }
+.eco-link:hover { color:var(--accent); }
+.eco-dot { width:5px; height:5px; border-radius:50%; flex-shrink:0; }
+.footer-copy { font-size:.58rem; color:rgba(58,106,98,.65); letter-spacing:.1em; }
+
+@media (max-width:768px) {
+  nav { padding:.7rem 1rem; }
+  .hero { padding:6rem 1rem 3rem; }
+  .kpi { min-width:100px; padding:.75rem 1rem; }
+  .kpi-val { font-size:1.3rem; }
+  .sessions-grid { grid-template-columns:1fr; }
+  .pip-grid { grid-template-columns:1fr; }
+  .sessions-section,.chart-section,.rates-section,.pip-section,.features-section { padding-left:1rem; padding-right:1rem; }
+  .cta-banner { margin:0 1rem 3rem; }
+}
+</style>
+</head>
+<body>
+<div id="cur-o"></div>
+<div id="cur-i"></div>
+<div class="grid-bg"></div>
+<div class="scan"></div>
+<div class="vignette"></div>
+
+<!-- NAV -->
+<nav>
+  <a class="nav-brand" href="https://kenvinzone.com">
+    <div>
+      <div class="nav-brand-tag">KV-CORE / NODE 0x07</div>
+      <div class="nav-brand-name">KenvinZone</div>
+    </div>
+  </a>
+  <div class="nav-right">
+    <div class="nav-status"><span class="dot-live"></span><span>24/5 LIVE</span></div>
+    <a class="nav-back" href="https://ecosystem.kenvinzone.com"><i class="fa-solid fa-satellite-dish"></i> ECOSYSTEM</a>
+  </div>
+</nav>
+
+<!-- TICKER -->
+<div style="padding-top:56px;position:relative;z-index:10;">
+<div class="ticker-wrap">
+  <div class="ticker-track" id="ticker"></div>
+</div>
+</div>
+
+<!-- HERO -->
+<section class="hero">
+  <div class="hero-badge">💱 FOREX INDEX · NODE 0x07 · KenvinZone Ecosystem</div>
+  <h1 class="hero-title">Forex<br>Index</h1>
+  <div class="hero-sub">Global Foreign Exchange · Real-time Analysis</div>
+  <p class="hero-desc">Theo dõi tỷ giá & biến động thị trường ngoại hối toàn cầu — EUR/USD, GBP/JPY, USD/JPY và hơn 30 cặp tiền tệ chính. Phân tích phiên Tokyo · London · New York 24/5.</p>
+
+  <div class="kpi-row">
+    <div class="kpi"><div class="kpi-val">$7.5T</div><div class="kpi-lbl">Daily Volume</div></div>
+    <div class="kpi"><div class="kpi-val">30+</div><div class="kpi-lbl">Currency Pairs</div></div>
+    <div class="kpi"><div class="kpi-val" id="kpi-spread">0.2 pip</div><div class="kpi-lbl">Avg Spread EUR/USD</div></div>
+    <div class="kpi"><div class="kpi-val">24/5</div><div class="kpi-lbl">Market Hours</div></div>
+  </div>
+
+  <div class="cta-row">
+    <a href="#sessions" class="btn-primary"><i class="fa-solid fa-clock"></i> XEM PHIÊN GIAO DỊCH</a>
+    <a href="https://ecosystem.kenvinzone.com?node=forexindex" class="btn-ghost"><i class="fa-solid fa-satellite-dish"></i> VỀ OBSERVATORY</a>
+  </div>
+</section>
+
+<!-- SESSIONS -->
+<section class="sessions-section" id="sessions">
+  <div class="section-label">// MARKET SESSIONS</div>
+  <h2 class="section-title">Phiên <span>Giao Dịch</span> Toàn Cầu</h2>
+  <div class="sessions-grid">
+    <div class="session-card" style="--session-color:#ffda44">
+      <div class="session-name">🗼 TOKYO</div>
+      <div class="session-time-utc">00:00 — 09:00 UTC</div>
+      <div class="session-clock" id="clock-tokyo">--:--:--</div>
+      <div class="session-status" id="status-tokyo">...</div>
+      <div class="session-pairs">USD/JPY · EUR/JPY · AUD/JPY<br>GBP/JPY · NZD/JPY · CHF/JPY</div>
+    </div>
+    <div class="session-card" style="--session-color:#00c8aa">
+      <div class="session-name">🏛️ LONDON</div>
+      <div class="session-time-utc">07:00 — 16:00 UTC</div>
+      <div class="session-clock" id="clock-london">--:--:--</div>
+      <div class="session-status" id="status-london">...</div>
+      <div class="session-pairs">EUR/USD · GBP/USD · EUR/GBP<br>EUR/CHF · GBP/CHF · USD/CHF</div>
+    </div>
+    <div class="session-card" style="--session-color:#5dd5d5">
+      <div class="session-name">🗽 NEW YORK</div>
+      <div class="session-time-utc">12:00 — 21:00 UTC</div>
+      <div class="session-clock" id="clock-ny">--:--:--</div>
+      <div class="session-status" id="status-ny">...</div>
+      <div class="session-pairs">EUR/USD · USD/CAD · USD/MXN<br>AUD/USD · NZD/USD · USD/CHF</div>
+    </div>
+  </div>
+</section>
+
+<!-- CHART -->
+<section class="chart-section">
+  <div class="section-label">// LIVE CHART</div>
+  <h2 class="section-title">EUR/USD <span>Price Action</span></h2>
+  <div class="chart-card">
+    <div class="chart-header">
+      <div>
+        <div class="chart-pair">EUR / USD</div>
+        <div style="display:flex;align-items:center;gap:.75rem;margin-top:.3rem;">
+          <span class="chart-price" id="eur-price">1.0842</span>
+          <span class="chart-change up-badge" id="eur-chg">▲ +0.38%</span>
+          <span style="font-size:.65rem;color:var(--dim)">Spread: <span id="spread-val">0.2</span> pip</span>
+        </div>
+      </div>
+      <div class="chart-tabs">
+        <button class="chart-tab active">M15</button>
+        <button class="chart-tab">H1</button>
+        <button class="chart-tab">H4</button>
+        <button class="chart-tab">D1</button>
+      </div>
+    </div>
+    <canvas id="forexChart" height="280" style="width:100%;display:block;"></canvas>
+  </div>
+</section>
+
+<!-- FX RATES -->
+<section class="rates-section">
+  <div class="section-label">// MAJOR PAIRS</div>
+  <h2 class="section-title">Tỷ Giá <span>Ngoại Hối</span> Chính</h2>
+  <div class="rates-grid" id="rates-grid"></div>
+</section>
+
+<!-- PIP CALCULATOR -->
+<section class="pip-section">
+  <div class="section-label">// TOOLS</div>
+  <h2 class="section-title" style="margin-bottom:1.5rem;">Pip <span>Calculator</span></h2>
+  <div class="pip-card">
+    <div class="pip-grid">
+      <div class="pip-field">
+        <label>Cặp tiền tệ</label>
+        <select id="pip-pair">
+          <option>EUR/USD</option><option>GBP/USD</option><option>USD/JPY</option>
+          <option>AUD/USD</option><option>USD/CHF</option><option>GBP/JPY</option>
+        </select>
+      </div>
+      <div class="pip-field">
+        <label>Lot size</label>
+        <input type="number" id="pip-lot" value="1" min="0.01" step="0.01">
+      </div>
+      <div class="pip-field">
+        <label>Số pips</label>
+        <input type="number" id="pip-count" value="10" min="1">
+      </div>
+    </div>
+    <div class="pip-result">
+      <div>
+        <div class="pip-out-label">Giá trị 1 pip</div>
+        <div class="pip-out-val" id="pip-val-1">$10.00</div>
+      </div>
+      <div>
+        <div class="pip-out-label">Tổng giá trị</div>
+        <div class="pip-out-val" id="pip-val-total">$100.00</div>
+      </div>
+      <div>
+        <div class="pip-out-label">Margin (1:100)</div>
+        <div class="pip-out-val" id="pip-margin">$1,080</div>
+      </div>
+      <button class="btn-primary" style="font-size:.7rem;padding:.6rem 1.2rem;" onclick="calcPip()">
+        <i class="fa-solid fa-calculator"></i> TÍNH
+      </button>
+    </div>
+  </div>
+</section>
+
+<!-- FEATURES -->
+<section class="features-section">
+  <div class="section-label">// FEATURES</div>
+  <h2 class="section-title" style="margin-bottom:1.5rem;">Công cụ <span>Forex</span> Chuyên nghiệp</h2>
+  <div class="features-grid">
+    <div class="feat">
+      <div class="feat-icon">⏱️</div>
+      <div class="feat-title">Session Clock</div>
+      <div class="feat-desc">Đồng hồ phiên giao dịch real-time cho Tokyo, London, New York. Cảnh báo khi các phiên overlap.</div>
+    </div>
+    <div class="feat">
+      <div class="feat-icon">📡</div>
+      <div class="feat-title">Live FX Rates</div>
+      <div class="feat-desc">Tỷ giá 30+ cặp tiền chính cập nhật liên tục, bao gồm majors, minors và exotic pairs.</div>
+    </div>
+    <div class="feat">
+      <div class="feat-icon">🎯</div>
+      <div class="feat-title">Pip Calculator</div>
+      <div class="feat-desc">Tính toán giá trị pip, margin yêu cầu và P&L tiềm năng cho mọi lot size và currency pair.</div>
+    </div>
+    <div class="feat">
+      <div class="feat-icon">📰</div>
+      <div class="feat-title">Economic Calendar</div>
+      <div class="feat-desc">Lịch sự kiện kinh tế tác động đến Forex: NFP, CPI, FOMC, ECB... với impact level phân loại.</div>
+    </div>
+    <div class="feat">
+      <div class="feat-icon">🔬</div>
+      <div class="feat-title">Technical Analysis</div>
+      <div class="feat-desc">Support/Resistance tự động, trend lines, Fibonacci levels và pattern recognition cho forex charts.</div>
+    </div>
+    <div class="feat">
+      <div class="feat-icon">🤖</div>
+      <div class="feat-title">AI FX Signals</div>
+      <div class="feat-desc">Tín hiệu giao dịch từ AI phân tích multi-timeframe, sentiment và order flow bất đối xứng.</div>
+    </div>
+  </div>
+</section>
+
+<!-- CTA -->
+<div class="cta-banner" style="padding:3rem 2rem;">
+  <h2>Khám phá toàn bộ<br><span style="color:var(--accent)">KenvinZone Ecosystem</span></h2>
+  <p>8 node vệ tinh — Stocks, Crypto, Forex, AI, Gold & Nasdaq và nhiều hơn nữa.</p>
+  <div class="cta-row">
+    <a href="https://ecosystem.kenvinzone.com" class="btn-primary"><i class="fa-solid fa-rocket"></i> VÀO OBSERVATORY</a>
+  </div>
+</div>
+
+<!-- FOOTER -->
+<footer>
+  <div class="footer-ecosystem">
+    <a class="eco-link" href="https://kenvinzone.com"><span class="eco-dot" style="background:#e85a8c"></span>KenvinZone</a>
+    <a class="eco-link" href="https://vnindex.kenvinzone.com"><span class="eco-dot" style="background:#5dd5d5"></span>VN-Index</a>
+    <a class="eco-link" href="https://aiclass.kenvinzone.com"><span class="eco-dot" style="background:#6bcb6b"></span>AI Class</a>
+    <a class="eco-link" href="https://tradingtool.kenvinzone.com"><span class="eco-dot" style="background:#6bb8ff"></span>Trading Tool</a>
+    <a class="eco-link" href="https://gold-nasdaq.kenvinzone.com"><span class="eco-dot" style="background:#f4c542"></span>Gold &amp; Nasdaq</a>
+    <a class="eco-link" href="https://ainews.kenvinzone.com"><span class="eco-dot" style="background:#9778d9"></span>AI News</a>
+    <a class="eco-link" href="https://cryptoindex.kenvinzone.com"><span class="eco-dot" style="background:#ff7300"></span>Crypto Index</a>
+  </div>
+  <div class="footer-copy">© 2025 hieuhv — kenvinzone.com | KenvinZone Quantum Observatory v5.18 | Node 0x07</div>
+</footer>
+
+<script>
+// ── Cursor ──
+const co=document.getElementById('cur-o'),ci=document.getElementById('cur-i');
+document.addEventListener('mousemove',e=>{co.style.left=ci.style.left=e.clientX+'px';co.style.top=ci.style.top=e.clientY+'px';});
+document.querySelectorAll('a,button,select,input').forEach(el=>{
+  el.addEventListener('mouseenter',()=>document.body.classList.add('cursor-hover'));
+  el.addEventListener('mouseleave',()=>document.body.classList.remove('cursor-hover'));
+});
+
+// ── Fallback FX data (hiển thị ngay, sẽ được thay bởi API) ──
+let PAIRS = [
+  {flag:'🇪🇺🇺🇸',pair:'EUR/USD',base:'Euro / US Dollar',   val:1.0842,chg:+0.38,trend:[1.080,1.081,1.082,1.083,1.082,1.084,1.0842]},
+  {flag:'🇬🇧🇺🇸',pair:'GBP/USD',base:'British Pound / USD', val:1.2714,chg:+0.22,trend:[1.268,1.269,1.270,1.271,1.270,1.272,1.2714]},
+  {flag:'🇺🇸🇯🇵',pair:'USD/JPY',base:'US Dollar / Yen',     val:149.88,chg:-0.14,trend:[150.2,150.1,150.0,149.9,149.95,149.88,149.88]},
+  {flag:'🇦🇺🇺🇸',pair:'AUD/USD',base:'Australian / USD',    val:0.6521,chg:+0.55,trend:[0.648,0.649,0.650,0.651,0.651,0.652,0.6521]},
+  {flag:'🇺🇸🇨🇭',pair:'USD/CHF',base:'US Dollar / Franc',   val:0.9021,chg:-0.07,trend:[0.904,0.903,0.903,0.902,0.902,0.902,0.9021]},
+  {flag:'🇪🇺🇬🇧',pair:'EUR/GBP',base:'Euro / British Pound', val:0.8528,chg:+0.11,trend:[0.851,0.852,0.852,0.853,0.853,0.852,0.8528]},
+  {flag:'🇳🇿🇺🇸',pair:'NZD/USD',base:'New Zealand / USD',   val:0.6188,chg:+0.67,trend:[0.614,0.615,0.617,0.618,0.618,0.619,0.6188]},
+  {flag:'🇺🇸🇨🇦',pair:'USD/CAD',base:'US Dollar / Loonie',  val:1.3614,chg:-0.19,trend:[1.364,1.363,1.362,1.362,1.361,1.361,1.3614]},
+];
+let eurBaseRate=PAIRS[0].val;
+let usdJpyRate=PAIRS[2].val;
+
+// ── Build Ticker ──
+function buildTicker(){
+  document.getElementById('ticker').innerHTML=[...PAIRS,...PAIRS].map(p=>`
+    <span class="ticker-item">
+      <span class="ticker-sym">${p.pair}</span>
+      <span style="color:var(--text)">${p.val.toFixed(p.val>10?2:4)}</span>
+      <span class="${p.chg>=0?'ticker-up':'ticker-dn'}">${p.chg>=0?'▲':'▼'}${Math.abs(p.chg).toFixed(2)}%</span>
+      <span class="ticker-sep">|</span>
+    </span>`).join('');
+}
+
+// ── Rates Grid + Sparklines ──
+function buildRates(){
+  document.getElementById('rates-grid').innerHTML=PAIRS.map(p=>`
+    <div class="rate-row">
+      <div class="rate-flag">${p.flag}</div>
+      <div style="flex:1">
+        <div class="rate-pair">${p.pair}</div>
+        <div class="rate-base">${p.base}</div>
+      </div>
+      <canvas class="rate-spark" id="rs_${p.pair.replace('/','')}" width="60" height="26"></canvas>
+      <div class="rate-val">${p.val.toFixed(p.val>10?2:4)}</div>
+      <div class="rate-chg ${p.chg>=0?'up-badge':'dn-badge'} chart-change">${p.chg>=0?'▲':'▼'}${Math.abs(p.chg).toFixed(2)}%</div>
+    </div>`).join('');
+  PAIRS.forEach(p=>{
+    const el=document.getElementById('rs_'+p.pair.replace('/',''));if(!el)return;
+    const ctx=el.getContext('2d'),d=p.trend,w=60,h=26;
+    const mn=Math.min(...d),mx=Math.max(...d),rng=mx-mn||0.0001;
+    const xs=d.map((_,i)=>i/(d.length-1)*w);
+    const ys=d.map(v=>h-(v-mn)/rng*(h-4)-2);
+    const up=p.chg>=0;
+    ctx.clearRect(0,0,w,h);
+    ctx.beginPath();xs.forEach((x,i)=>i?ctx.lineTo(x,ys[i]):ctx.moveTo(x,ys[i]));
+    ctx.strokeStyle=up?'#00ffaa':'#ff5577';ctx.lineWidth=1.5;ctx.stroke();
+    ctx.lineTo(w,h);ctx.lineTo(0,h);ctx.closePath();
+    const g=ctx.createLinearGradient(0,0,0,h);
+    g.addColorStop(0,up?'rgba(0,255,170,.2)':'rgba(255,85,119,.2)');g.addColorStop(1,'transparent');
+    ctx.fillStyle=g;ctx.fill();
+  });
+}
+
+// Initial render với fallback
+buildTicker();
+buildRates();
+
+// ── Session Clocks ──
+function updateClocks(){
+  const now=new Date();
+  const utcH=now.getUTCHours(),utcM=now.getUTCMinutes(),utcS=now.getUTCSeconds();
+  function fmt(h,m,s){return`${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;}
+  function isOpen(s,e){return utcH>=s&&utcH<e;}
+  document.getElementById('clock-tokyo').textContent=fmt((utcH+9)%24,utcM,utcS);
+  document.getElementById('clock-london').textContent=fmt(utcH,utcM,utcS);
+  document.getElementById('clock-ny').textContent=fmt((utcH-4+24)%24,utcM,utcS);
+  function setStatus(id,open){
+    const el=document.getElementById(id);
+    el.className='session-status '+(open?'session-open':'session-close');
+    el.innerHTML=open?'<span style="width:6px;height:6px;background:#00ffaa;border-radius:50%;display:inline-block;box-shadow:0 0 8px #00ffaa;animation:pulse-dot 1.8s infinite"></span> OPEN':'⬛ CLOSED';
+  }
+  setStatus('status-tokyo',isOpen(0,9));
+  setStatus('status-london',isOpen(7,16));
+  setStatus('status-ny',isOpen(12,21));
+}
+updateClocks();
+setInterval(updateClocks,1000);
+
+// ── EUR/USD Chart (module-level state) ──
+let fxChartPts=[],fxAnimPts=[],fxIdx=2,fxCtx,fxW,fxH;
+function seedForexChart(base){
+  fxChartPts=[];let b=base;
+  for(let i=0;i<120;i++){b+=(Math.random()-.498)*0.0012;fxChartPts.push(Math.max(base*0.97,Math.min(base*1.03,b)));}
+  fxAnimPts=[...fxChartPts.slice(0,2)];fxIdx=2;
+}
+function drawForexChart(){
+  fxCtx.clearRect(0,0,fxW,fxH);
+  const mn=Math.min(...fxAnimPts)-0.001,mx=Math.max(...fxAnimPts)+0.001,rng=mx-mn||0.001;
+  const toX=i=>i/(fxAnimPts.length-1||1)*(fxW-40)+20;
+  const toY=v=>fxH-20-(v-mn)/rng*(fxH-40);
+  fxCtx.strokeStyle='rgba(0,200,170,.06)';fxCtx.lineWidth=1;
+  [0.25,0.5,0.75].forEach(f=>{fxCtx.beginPath();fxCtx.moveTo(20,f*fxH);fxCtx.lineTo(fxW-20,f*fxH);fxCtx.stroke();});
+  fxCtx.beginPath();
+  fxAnimPts.forEach((v,i)=>i?fxCtx.lineTo(toX(i),toY(v)):fxCtx.moveTo(toX(i),toY(v)));
+  fxCtx.lineTo(toX(fxAnimPts.length-1),fxH);fxCtx.lineTo(20,fxH);fxCtx.closePath();
+  const g=fxCtx.createLinearGradient(0,0,0,fxH);
+  g.addColorStop(0,'rgba(0,200,170,.2)');g.addColorStop(1,'transparent');
+  fxCtx.fillStyle=g;fxCtx.fill();
+  fxCtx.beginPath();
+  fxAnimPts.forEach((v,i)=>i?fxCtx.lineTo(toX(i),toY(v)):fxCtx.moveTo(toX(i),toY(v)));
+  fxCtx.strokeStyle='#00c8aa';fxCtx.lineWidth=2;fxCtx.stroke();
+  if(fxAnimPts.length>1){
+    const lx=toX(fxAnimPts.length-1),ly=toY(fxAnimPts[fxAnimPts.length-1]);
+    fxCtx.beginPath();fxCtx.arc(lx,ly,4,0,Math.PI*2);fxCtx.fillStyle='#00c8aa';fxCtx.fill();
+    fxCtx.beginPath();fxCtx.arc(lx,ly,8,0,Math.PI*2);fxCtx.strokeStyle='rgba(0,200,170,.4)';fxCtx.lineWidth=1.5;fxCtx.stroke();
+  }
+  fxCtx.fillStyle='rgba(0,200,170,.5)';fxCtx.font='11px "JetBrains Mono"';
+  [0.2,0.5,0.8].forEach(f=>{const val=mn+(1-f)*rng;fxCtx.fillText(val.toFixed(4),fxW-58,f*fxH+4);});
+}
+(function initForexChart(){
+  const canvas=document.getElementById('forexChart');
+  fxCtx=canvas.getContext('2d');
+  fxW=canvas.offsetWidth||900;fxH=280;
+  canvas.width=fxW;canvas.height=fxH;
+  seedForexChart(eurBaseRate);
+  function animate(){
+    if(fxIdx<fxChartPts.length){fxAnimPts.push(fxChartPts[fxIdx++]);drawForexChart();}
+    else{fxIdx=2;fxAnimPts=fxChartPts.slice(0,2);}
+    requestAnimationFrame(()=>setTimeout(animate,35));
+  }
+  animate();
+})();
+
+// ── EUR/USD micro-tick (giữa các lần refresh API) ──
+setInterval(()=>{
+  const el=document.getElementById('eur-price');
+  const cur=parseFloat(el.textContent)||eurBaseRate;
+  const delta=(Math.random()-.499)*0.0008;
+  el.textContent=(cur+delta).toFixed(4);
+  const chgEl=document.getElementById('eur-chg');
+  const pct=(delta/cur*100).toFixed(2);
+  chgEl.textContent=(delta>=0?'▲ +':'▼ ')+Math.abs(pct)+'%';
+  chgEl.className='chart-change '+(delta>=0?'up-badge':'dn-badge');
+},2500);
+
+// ── LIVE API: Frankfurter.app (ECB rates — cập nhật hàng ngày) ──
+async function fetchForexRates(){
+  try{
+    // Lấy rate hôm nay và 3 ngày trước (để tính % thay đổi, tránh lỗi cuối tuần)
+    const today=new Date();
+    const prev=new Date(today);prev.setDate(prev.getDate()-3);
+    const prevStr=prev.toISOString().slice(0,10);
+
+    const [todayRes,prevRes]=await Promise.all([
+      fetch('https://api.frankfurter.app/latest?from=USD&to=EUR,GBP,JPY,AUD,CHF,CAD,NZD'),
+      fetch(`https://api.frankfurter.app/${prevStr}?from=USD&to=EUR,GBP,JPY,AUD,CHF,CAD,NZD`)
+    ]);
+    if(!todayRes.ok)throw new Error('Frankfurter HTTP '+todayRes.status);
+    const tData=await todayRes.json();
+    const pData=await prevRes.json();
+    const t=tData.rates, p=pData.rates;
+
+    // Tính % thay đổi so với 3 ngày trước
+    function pct(cur,prv){return prv?parseFloat(((cur-prv)/Math.abs(prv)*100).toFixed(2)):0;}
+    // Tạo 7-point trend từ trước đến nay
+    function makeTrend(curVal,prvVal,steps=7){
+      return Array.from({length:steps},(_,i)=>{
+        const base=prvVal+(curVal-prvVal)*(i/(steps-1));
+        const noise=(Math.random()-.5)*Math.abs(curVal-prvVal)*0.3;
+        return i===steps-1?curVal:base+noise;
+      });
+    }
+
+    // Tính các cặp từ USD base: t.EUR = số EUR mỗi USD
+    const eurUsd=1/t.EUR, gbpUsd=1/t.GBP, usdJpy=t.JPY;
+    const audUsd=1/t.AUD, usdChf=t.CHF, eurGbp=t.GBP/t.EUR;
+    const nzdUsd=1/t.NZD, usdCad=t.CAD;
+    const pEurUsd=1/p.EUR, pGbpUsd=1/p.GBP, pUsdJpy=p.JPY;
+    const pAudUsd=1/p.AUD, pUsdChf=p.CHF, pEurGbp=p.GBP/p.EUR;
+    const pNzdUsd=1/p.NZD, pUsdCad=p.CAD;
+
+    PAIRS=[
+      {flag:'🇪🇺🇺🇸',pair:'EUR/USD',base:'Euro / US Dollar',   val:parseFloat(eurUsd.toFixed(4)), chg:pct(eurUsd,pEurUsd), trend:makeTrend(eurUsd,pEurUsd)},
+      {flag:'🇬🇧🇺🇸',pair:'GBP/USD',base:'British Pound / USD', val:parseFloat(gbpUsd.toFixed(4)), chg:pct(gbpUsd,pGbpUsd), trend:makeTrend(gbpUsd,pGbpUsd)},
+      {flag:'🇺🇸🇯🇵',pair:'USD/JPY',base:'US Dollar / Yen',     val:parseFloat(usdJpy.toFixed(2)),  chg:pct(usdJpy,pUsdJpy), trend:makeTrend(usdJpy,pUsdJpy)},
+      {flag:'🇦🇺🇺🇸',pair:'AUD/USD',base:'Australian / USD',    val:parseFloat(audUsd.toFixed(4)), chg:pct(audUsd,pAudUsd), trend:makeTrend(audUsd,pAudUsd)},
+      {flag:'🇺🇸🇨🇭',pair:'USD/CHF',base:'US Dollar / Franc',   val:parseFloat(usdChf.toFixed(4)), chg:pct(usdChf,pUsdChf), trend:makeTrend(usdChf,pUsdChf)},
+      {flag:'🇪🇺🇬🇧',pair:'EUR/GBP',base:'Euro / British Pound', val:parseFloat(eurGbp.toFixed(4)), chg:pct(eurGbp,pEurGbp), trend:makeTrend(eurGbp,pEurGbp)},
+      {flag:'🇳🇿🇺🇸',pair:'NZD/USD',base:'New Zealand / USD',   val:parseFloat(nzdUsd.toFixed(4)), chg:pct(nzdUsd,pNzdUsd), trend:makeTrend(nzdUsd,pNzdUsd)},
+      {flag:'🇺🇸🇨🇦',pair:'USD/CAD',base:'US Dollar / Loonie',  val:parseFloat(usdCad.toFixed(4)), chg:pct(usdCad,pUsdCad), trend:makeTrend(usdCad,pUsdCad)},
+    ];
+
+    // Cập nhật state toàn cục
+    eurBaseRate=PAIRS[0].val;
+    usdJpyRate=PAIRS[2].val;
+
+    // Cập nhật EUR/USD price display
+    document.getElementById('eur-price').textContent=eurBaseRate.toFixed(4);
+
+    // Reseed chart với giá thực
+    seedForexChart(eurBaseRate);
+
+    // Rebuild UI
+    buildTicker();
+    buildRates();
+    calcPip();
+
+    console.log('[FOREX-INDEX] ✓ Live rates (ECB) — EUR/USD: '+eurBaseRate.toFixed(4)+' | USD/JPY: '+usdJpyRate.toFixed(2));
+  }catch(e){
+    console.warn('[FOREX-INDEX] API không khả dụng, dùng fallback: '+e.message);
+  }
+}
+
+// Gọi ngay khi load; ECB cập nhật 1 lần/ngày nên refresh mỗi 4 giờ là đủ
+fetchForexRates();
+setInterval(fetchForexRates,4*60*60*1000);
+
+// ── Pip Calculator (dùng usdJpyRate thực từ API) ──
+function calcPip(){
+  const pair=document.getElementById('pip-pair').value;
+  const lot=parseFloat(document.getElementById('pip-lot').value)||1;
+  const pips=parseFloat(document.getElementById('pip-count').value)||10;
+  const isJpy=pair.includes('JPY');
+  const pipVal=isJpy?(lot*100000*0.01)/usdJpyRate:(lot*100000*0.0001);
+  const total=pipVal*pips;
+  const margin=(lot*100000*(pair.startsWith('EUR')?eurBaseRate:1))/100;
+  document.getElementById('pip-val-1').textContent='$'+pipVal.toFixed(2);
+  document.getElementById('pip-val-total').textContent='$'+total.toFixed(2);
+  document.getElementById('pip-margin').textContent='$'+margin.toFixed(0);
+}
+calcPip();
+['pip-pair','pip-lot','pip-count'].forEach(id=>document.getElementById(id).addEventListener('input',calcPip));
+
+// Chart tabs
+document.querySelectorAll('.chart-tab').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    document.querySelectorAll('.chart-tab').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+  });
+});
+
+// Smooth scroll
+document.querySelectorAll('a[href^="#"]').forEach(a=>{
+  a.addEventListener('click',e=>{e.preventDefault();document.querySelector(a.getAttribute('href'))?.scrollIntoView({behavior:'smooth'});});
+});
+</script>
+</body>
+</html>
